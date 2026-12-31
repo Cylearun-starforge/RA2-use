@@ -1,0 +1,4 @@
+interface:
+  display_name: "RA2-use"
+  short_description: "Test solo skirmishes, replay Actions, and investigate crashes"
+  default_prompt: "Use $ra2-use to review the Evidence from this single-player QA run offline. Report failed Actions, key logic frames, unexpected exits, and the corresponding screenshots or footage."

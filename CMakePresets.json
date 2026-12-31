@@ -1,0 +1,32 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "msvc",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/out/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": true,
+        "RA2USE_ARCH": "${presetName}"
+      }
+    },
+    { "name": "x86", "inherits": "msvc" },
+    { "name": "x64", "inherits": "msvc" }
+  ],
+  "buildPresets": [
+    { "name": "x86", "configurePreset": "x86" },
+    { "name": "x64", "configurePreset": "x64" }
+  ],
+  "testPresets": [
+    {
+      "name": "checks",
+      "hidden": true,
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error" }
+    },
+    { "name": "x86", "inherits": "checks", "configurePreset": "x86" },
+    { "name": "x64", "inherits": "checks", "configurePreset": "x64" }
+  ]
+}

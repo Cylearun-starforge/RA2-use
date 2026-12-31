@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' file:; media-src 'self' file:">
+<title>RA2-use · 单机回放</title>
+<style>
+:root{color-scheme:dark;--ink:#edf4fa;--quiet:#99adbf;--edge:#263749;--card:#101d2a;--sky:#76d6f6;--green:#78e8bd;--amber:#ffcc85}
+*{box-sizing:border-box}body{margin:0;background:#09131e;color:var(--ink);font:15px/1.55 "Segoe UI","Microsoft YaHei UI",sans-serif}
+main{max-width:1460px;padding:26px 3.6% 48px;margin:auto}header,.row,nav,.state{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+header{justify-content:space-between;margin-bottom:18px}h1{font-size:24px;margin:0}h2{font-size:16px;margin:0}a{color:var(--sky);text-decoration:none}a:hover{text-decoration:underline}
+small,.sub,th{color:var(--quiet);font-weight:400}.mono,time,code,td:first-child{font:13px/1.65 Consolas,monospace}.brand{letter-spacing:2px;color:var(--sky);font-size:12px;font-weight:700}
+.state{border-block:1px solid var(--edge);padding:14px 0;margin-bottom:22px;gap:12px 28px}.state b{margin-left:8px}.pass{color:var(--green)}.warn{color:var(--amber)}.state .sub{margin-left:auto}
+.fault{margin-bottom:20px;border-left:4px solid #ff837f;background:#321d27;border-radius:5px;padding:14px 18px;overflow-wrap:anywhere}
+.fault h2{font:600 19px/1.5 Consolas,"Microsoft YaHei UI",monospace;color:#ffafa8}.fault div{display:flex;flex-wrap:wrap;gap:6px 24px;margin-top:6px;color:#dbbfc6}.fault code{font-size:15px;color:#fff}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,28%);gap:20px;align-items:start}.panel{border:1px solid var(--edge);border-radius:10px;overflow:hidden;background:var(--card)}
+video{width:100%;display:block;aspect-ratio:16/9;background:#000}.row{justify-content:space-between;padding:13px 16px}
+#chapters{max-height:60vh;overflow:auto}.chapter{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px;padding:0 16px 0 0;border-top:1px solid var(--edge);border-left:3px solid transparent}
+.chapter.on{background:#193446;border-left-color:var(--sky)}button{border:0;color:inherit;background:none;font:inherit;cursor:pointer;text-align:left;padding:10px 12px}
+button:hover,button:focus{color:var(--sky);background:#183041}time{display:inline-block;width:70px;color:var(--sky)}.detail{display:block;padding-left:70px;color:var(--quiet);font-size:12px}
+article{margin-top:20px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-top:1px solid var(--edge);text-align:left;padding:9px 16px}td button{padding:0;font-family:Consolas,monospace;color:var(--sky)}
+td:first-child{white-space:nowrap}td:last-child{word-break:break-word}.trace{max-height:420px;overflow:auto}details{padding:6px 16px 12px}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:var(--quiet)}
+@media(max-width:960px){.grid{grid-template-columns:1fr}.state .sub{margin-left:0}#chapters{max-height:none}}
+</style>
+<main>
+<header><div><div class="brand">RA2-USE</div><h1>单机验收回放</h1><small id="run"></small></div>
+<nav><a href="game.mp4">MP4</a><a href="scenario.json">脚本</a><a href="events.jsonl">事件流</a><a href="report.json">检查结果</a></nav></header>
+<div class="state" id="status"></div>
+@@FAULT@@
+<div class="grid">
+<section>
+<div class="panel"><video controls preload="metadata" poster="preview.png" src="game.mp4" id="movie"></video>
+<div class="row"><span id="caption">点击步骤或下方时间，定位游戏画面</span><span class="mono sub" id="duration"></span></div></div>
+<article class="panel"><div class="row"><h2>施法与目标判定</h2><span class="sub">时间以录像起点为准</span></div>
+<div class="trace"><table><thead><tr><th>时间</th><th>逻辑帧</th><th>事件</th></tr></thead><tbody id="rows"></tbody></table></div></article>
+</section>
+<section>
+<div class="panel"><div class="row"><h2>场景快照</h2><small>点击跳转</small></div><div id="chapters"></div></div>
+<article class="panel"><div class="row"><h2>自动检查</h2><span id="sum"></span></div><table><tbody id="checks"></tbody></table></article>
+</section></div>
+<article class="panel"><div class="row"><h2>进程与恢复</h2><nav><a href="events.log">动作日志</a><a href="debug.log">游戏日志</a><a href="Syringe.log">Syringe</a></nav></div>
+<details open><summary id="endstate"></summary><pre id="log"></pre></details></article>
+</main>
+<script type="application/json" id="payload">@@PAYLOAD@@</script>
+<script>
+const get=id=>document.getElementById(id);
+const {run,report:r,events,images,show_exit_codes}=JSON.parse(get('payload').textContent);
+const movie=get('movie');
+function add(el,tag,text='',cls=''){const n=document.createElement(tag);n.textContent=text;n.className=cls;el.append(n);return n}
+function flag(tag,ok,value){add(add(get('status'),'span',tag),'b',value||(ok?'通过':'失败'),ok?'pass':'warn')}
+get('run').textContent=run;
+const hex=n=>typeof n==='number'?'0x'+(n>>>0).toString(16).toUpperCase():'未知';
+const engine=r.engine_exit&&r.engine_exit!=='unknown'?'0x'+r.engine_exit:'未知';
+flag('场景',r.scenario_passed);flag('配置',r.restored,r.restored?'已恢复':'待核对');
+if(show_exit_codes){
+ flag('gamemd',/^0+$/.test(r.engine_exit),engine);flag('Syringe',r.launcher_exit===0,hex(r.launcher_exit));
+}
+flag('主循环',r.loop_finished,r.loop_finished?'已结束':'结束未确认');
+if(typeof r.original_passed==='boolean' && r.original_passed!==r.passed){
+ flag('原判定',r.original_passed);flag('离线复判',r.passed);
+}else flag('总判定',r.passed);
+if(r.black_video)flag('画面捕获',false,'录像全黑，请检查显示器状态和渲染器');
+else if(r.capture){
+ const c=r.capture;
+ let detail=c.fresh+' / '+c.samples+' 新帧，最长间隔 '+c.longest_gap_ms+' ms';
+ if(c.error)detail='记录无法读取';
+ else if(c.sample_mismatch)detail='采样数与解码帧数不符';
+ else if(c.nonblack===0)detail='未捕获非黑画面';
+ else if(c.black_screenshots?.length)detail='黑屏截图 '+c.black_screenshots.join('、');
+ flag('画面捕获',c.live,detail);
+}
+add(get('status'),'span','模拟输入 · 单机 · 游戏窗口录像','sub');
+get('duration').textContent=(r.seconds||0)+' s  /  '+(r.decoded_frames||0)+' frames';
+const sec=e=>Math.max(0,(e.video_ms||0)/1000),fmt=e=>sec(e).toFixed(2)+' s';
+function jump(e){movie.pause();movie.currentTime=sec(e)+.15;get('caption').textContent='第 '+e.frame+' 帧 · '+(e.dump||e.event)}
+const marks=events.filter(e=>e.dump).map(e=>{
+ const line=add(get('chapters'),'div','','chapter'),b=add(line,'button');
+ add(b,'time',fmt(e));add(b,'span',e.dump);
+ const u=events.find(v=>v.frame===e.frame&&v.unit);
+ add(b,'span','资金 '+e.money+(u?' · '+u.hp+' HP':'')+(e.aiming==='1'?' · 瞄准':''),'detail');
+ b.onclick=()=>jump(e);
+ if(images.includes(e.dump)){const a=add(line,'a','截图');a.href='step-'+e.dump+'.png';a.target='_blank';a.rel='noopener'}
+ return {e,line};
+});
+movie.ontimeupdate=()=>marks.forEach(({e,line},i)=>line.classList.toggle('on',sec(e)<=movie.currentTime && (!marks[i+1]||sec(marks[i+1].e)>movie.currentTime)));
+for(const e of events.filter(v=>v.bullet||v.cost||(v.consumed&&v.cell)||v.receiver||['key','click','move'].includes(v.action)||v.expected||v.result)){
+ const tr=add(get('rows'),'tr');add(add(tr,'td'),'button',fmt(e)).onclick=()=>jump(e);add(tr,'td',e.frame,'mono');
+ let msg=e.event;
+ if(e.bullet)msg='炮弹 '+e.bullet+' · '+e.caster+' 从 ('+e.from+') 射向 ('+e.to+')';
+ else if(e.receiver){
+   const [x,y]=e.from.split(',').map(Number),[a,b]=e.at.split(',').map(Number);
+   msg='广播 #'+e.source+' → #'+e.receiver+' · '+Number(Math.hypot(x-a,y-b).toFixed(2))+' 格 · '+(e.in_range==='1'?'范围内':'范围外');
+ }
+ else if(e.cost)msg=e.type+' #'+e.id+' · 资金 '+(-Number(e.cost))+' · HP '+e.hp;
+ else if(e.consumed&&e.cell)msg='目标格 ('+e.cell+') · '+(e.consumed==='1'?'已处理点击':'未处理点击');
+ else if(e.action==='key')msg='按键 '+e.arg;
+ else if(e.action==='click'||e.action==='move')msg=e.action==='click'?'面板点击':'移动光标';
+ else if(e.expected)msg='目标格 ('+e.expected+') · 实际 ('+e.actual+') · 光标 ('+e.mouse+')';
+ add(tr,'td',msg);
+}
+const checks=r.checks||[];
+for(const c of checks){const tr=add(get('checks'),'tr');add(tr,'td',c.passed?'PASS':'FAIL',c.passed?'pass':'warn');add(tr,'td',c.name);add(tr,'td',c.hits,'mono')}
+get('sum').textContent=checks.filter(c=>c.passed).length+' / '+checks.length;
+get('endstate').textContent=!show_exit_codes?'游戏已退出':r.clean_exit?'游戏正常退出':r.loop_finished?'主循环已结束，进程退出异常':'请核对游戏退出状态';
+const codes=show_exit_codes?['Syringe  '+hex(r.launcher_exit),'gamemd  '+engine]:[];
+get('log').textContent=['DLL SHA-256  '+(r.host_dll_sha256||r.dll||'未知'),...codes,'本轮总耗时  '+(r.total_seconds!=null?r.total_seconds+' s':'未知'),...(r.errors||[])].join('\n');
+</script>
+</html>

@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ra2-use"
+version = "0.5.0"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE", "NOTICE", "THIRD-PARTY-NOTICES.md", "TRADEMARK.md"]
+description = "Run single-player QA sessions and verify saved Evidence"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<9", "ruff>=0.9"]
+
+[project.scripts]
+ra2-use = "ra2_use.cli:main"
+
+[tool.setuptools]
+include-package-data = false
+packages = ["ra2_use", "ra2_use._skill"]
+package-dir = {"" = "src", "ra2_use._skill" = "skills/ra2-use"}
+
+[tool.setuptools.package-data]
+ra2_use = ["report.html"]
+"ra2_use._skill" = [
+    "SKILL.md",
+    "agents/openai.yaml",
+    "references/setup.md",
+    "references/actions-and-state.md",
+    "references/troubleshooting.md",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
